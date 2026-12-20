@@ -1,0 +1,19 @@
+{
+  "name": "folio",
+  "version": "0.1.0",
+  "description": "Turns material and a purpose into the whole set for one reader and venue: the main document, slides, figures, a chat summary, likely questions, a script or a starter kit, all from the same facts. Uses the Brief writing skills and the figure diagram skill.",
+  "author": {
+    "name": "kpiljoong"
+  },
+  "homepage": "https://github.com/kpiljoong/folio",
+  "repository": "https://github.com/kpiljoong/folio",
+  "license": "MIT",
+  "keywords": [
+    "writing",
+    "presentations",
+    "diagrams",
+    "documentation",
+    "korean",
+    "agent-skills"
+  ]
+}

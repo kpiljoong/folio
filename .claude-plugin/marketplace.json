@@ -1,0 +1,13 @@
+{
+  "name": "folio",
+  "owner": {
+    "name": "kpiljoong"
+  },
+  "plugins": [
+    {
+      "name": "folio",
+      "source": "./",
+      "description": "Turns material and a purpose into the whole set for one reader and venue: the main document, slides, figures, a chat summary, likely questions, a script or a starter kit, all from the same facts. Uses the Brief writing skills and the figure diagram skill."
+    }
+  ]
+}
