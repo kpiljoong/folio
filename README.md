@@ -9,8 +9,10 @@ You give it four things, or it asks for them: the **material** (documents, code,
 | Decide, in a meeting | A one-page pre-read with the recommendation and what would change it, the decision record ready to fill in, an agenda or slides when something is shown, a chat summary, likely questions |
 | Accept a proposal (maintainers, a committee) | A review note with the conditions and the gaps found, the agenda, the decision comment to post |
 | Learn a change (a team) | An explainer page, team-meeting slides with notes, a FAQ |
+| Run something differently (a policy, a process) | The 3-5 decisions to make, the working rules with who checks what and when, a draft of the standing rule, a filled-in example |
 | Build something | A starter kit: the contract with test cases, configs, a task order, a results template, open questions |
 | Give feedback (the public) | A post with the ask first, the trade-offs in their terms, questions whose answers change the proposal, a reply to copy |
+| Read it in a chat channel | A post and its thread replies as text to paste, with the full page as a link or PDF |
 | Watch a video or a talk | A timed script, the screens to record or present, title, description, thumbnail text |
 | Grade a talk (a class) | Slides with a spoken script in the notes, a handout, likely questions |
 
@@ -61,7 +63,7 @@ Hand over the material and say who it is for and what happens next:
 
 ## How it was tested
 
-Blind comparisons: the same request from the same source, one agent with the skills and one without, the two sets shuffled and judged by two Claude and two GPT graders, each in both orders, on whether every claim checks out, whether the set fits the reader and venue, whether the point comes first, and craft.
+Blind comparisons: the same request from the same source, one agent with the skills and one without, the two sets shuffled and judged by two Claude and two GPT graders, one of each per task order, on whether every claim checks out, whether the set fits the reader and venue, whether the point comes first, and craft.
 
 | Task | Source | With Folio |
 |---|---|---|
@@ -75,16 +77,16 @@ Blind comparisons: the same request from the same source, one agent with the ski
 | A management-meeting decision, in Korean | Made-up notes | 4-0 |
 | A tech-blog post for a Korean library release | Made-up notes | 3-1 |
 
-Earlier versions lost some of these, and the rules changed because of what the graders found: choosing the set from what the reader does next (the contributor kit and the feedback post), framing a decision the way the venue makes it (the community call), and never writing code with names the source does not give (the Korean post). The graders are models and each set was written once or twice, so a close result is a tie.
+Earlier versions lost some of these, and the rules changed because of what the graders found: choosing the set from what the reader does next (the contributor kit and the feedback post), framing a decision the way the venue makes it (the community call), and never writing code with names the source does not give (the Korean post). The graders are models and each set was written once or twice, so a close result is a tie. The rules have changed since these runs, and the table was not rerun on the current version.
 
-To run the same comparison on your own material, without it leaving your machine, see [`eval/`](eval/).
+To run the same comparison on your own material, see [`eval/`](eval/). The files stay on your machine; the agents that write and grade send the material to their model services.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `skills/folio/SKILL.md` | The skill |
-| `skills/folio/references/forms.md` | Forms Brief does not cover: README, blog or release post, video script, paper section, starter kit, handout, chat summary |
+| `skills/folio/references/forms.md` | Forms Brief does not cover: README, blog or release post, video script, paper section, starter kit, handout, chat post and thread, chat summary |
 | `eval/` | Blind comparison kit for your own material |
 | `scripts/check_skill.py` | Frontmatter, length and reference checks |
 | `scripts/install.sh` | Links the skill for Claude Code and Codex |

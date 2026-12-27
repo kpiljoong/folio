@@ -46,7 +46,7 @@ Brief lays out pages, decks and leadership genres. These are the other forms a s
 
 1. **Start here:** the goal, what done looks like, the reading order, and who does what.
 2. **The contract:** each interface between the parts they build, with inputs, outputs, errors and test cases taken from the source.
-3. **Configs and commands** they can run, marked "assumed" where the source does not give them.
+3. **Configs and commands** they can run, taken from the source. Where the source gives none, say the step in words and list the gap; a config value you propose is marked "assumed".
 4. **Task order** per person, with what blocks what.
 5. **The results template** for what they must report.
 6. **Questions to settle,** each with a working assumption so work can start.

@@ -3,8 +3,7 @@
 
 For each task, one agent works with the skills (folio, Brief, figure) and one
 works without them (or, with "base" in tasks.json, with an earlier commit of
-them), from the same sources and the same request. The two sets
-are shuffled into A and B, screenshotted, graded blind by Claude (and Codex if
+them), from the same sources and the same request. The two sets are shuffled into A and B, screenshotted, graded blind by Claude (and Codex if
 present) in two orders, then unblinded into a report.
 
   python3 folio_eval.py init  WORK          write WORK/tasks.json to fill in
@@ -12,11 +11,14 @@ present) in two orders, then unblinded into a report.
   python3 folio_eval.py author|blind|shoot|grade|report  WORK   one step
   python3 folio_eval.py prompts WORK        print the prompts, to paste by hand
 
-Everything stays under WORK on this machine. Standard library only.
+Files stay under WORK on this machine, but the authors and graders send the
+material to their model services (Anthropic, and OpenAI if Codex is on).
+Standard library only.
 """
-import html, json, os, random, re, shutil, subprocess, sys, time
+import hashlib, html, json, os, random, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from urllib.parse import quote
 
 HERE = Path(__file__).resolve().parent
 CHROME_CANDIDATES = [
@@ -34,7 +36,7 @@ EXAMPLE = {
         "figure": str(HERE.parent.parent / "figure" / "skills" / "figure"),
     },
     "parallel": 2,
-    "author_timeout_min": 40,
+    "author_timeout_min": 60,
     "graders": {"claude": True, "codex": False, "codex_model": ""},
     "tasks": [
         {
@@ -54,6 +56,10 @@ def load(work):
     for t in cfg["tasks"]:
         if not re.fullmatch(r"[a-z0-9]+", t["id"]):
             sys.exit(f"task id {t['id']!r}: use lowercase letters and digits only")
+        if set(views(t)) - {"desktop", "phone", "dark"}:
+            sys.exit(f"task {t['id']}: views are desktop, phone and dark")
+    if set(cfg.get("base") or {}) - {"folio", "brief", "figure"}:
+        sys.exit("base: name folio, brief or figure, each with a commit")
     return cfg
 
 
@@ -69,19 +75,38 @@ def base_skills(work, cfg):
         return None
     paths = dict(cfg["skills"])
     for k, rev in cfg["base"].items():
-        p = Path(cfg["skills"][k]).expanduser()
-        d = p.parent if p.is_file() else p
-        root = Path(sh(["git", "-C", str(d), "rev-parse", "--show-toplevel"]).stdout.strip() or "/nonexistent")
-        dest = Path(work) / "base-skills" / f"{k}-{rev}"
+        p = Path(cfg["skills"][k]).expanduser().resolve()
+        d = str(p.parent if p.is_file() else p)
+        top = sh(["git", "-C", d, "rev-parse", "--show-toplevel"])
+        commit = sh(["git", "-C", d, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"]).stdout.strip()
+        if top.returncode != 0 or not commit:
+            sys.exit(f"base {k}@{rev}: no such commit in the clone that holds {p}")
+        root = Path(top.stdout.strip()).resolve()
+        dest = Path(work) / "base-skills" / f"{k}-{commit[:12]}"
         if not dest.exists():
-            dest.mkdir(parents=True)
-            a = subprocess.run(["git", "-C", str(root), "archive", rev], capture_output=True)
-            if a.returncode != 0:
-                shutil.rmtree(dest)
-                sys.exit(f"base {k}@{rev}: {a.stderr.decode().strip()} (try: git -C {root} fetch)")
-            subprocess.run(["tar", "-x", "-C", str(dest)], input=a.stdout, check=True)
+            tmp = dest.with_name(dest.name + ".part")
+            shutil.rmtree(tmp, ignore_errors=True)
+            tmp.mkdir(parents=True)
+            a = subprocess.run(["git", "-C", str(root), "archive", commit], capture_output=True, check=True)
+            subprocess.run(["tar", "-x", "-C", str(tmp)], input=a.stdout, check=True)
+            tmp.rename(dest)
         paths[k] = str(dest / p.relative_to(root))
+        if not Path(paths[k]).exists():
+            sys.exit(f"base {k}@{rev}: that commit has no {p.relative_to(root)}")
     return paths
+
+
+def fingerprint(t, prompt, paths):
+    """What a run was made from: request, sources and skill files. A change means the run is out of date."""
+    h = hashlib.sha256(prompt.encode())
+    roots = [Path(x).expanduser() for x in t["sources"]]
+    if paths:
+        roots += [p.parent if p.is_file() else p for p in (Path(paths[k]).expanduser() for k in sorted(paths))]
+    for root in roots:
+        for f in sorted(root.rglob("*")) if root.is_dir() else [root]:
+            if f.is_file() and "__pycache__" not in f.parts and f.name != ".DS_Store":
+                h.update(str(f.relative_to(root)).encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest())
+    return h.hexdigest()
 
 
 def views(t):
@@ -98,7 +123,8 @@ def author_prompt(cfg, t, side, d):
     lang = t.get("language", "the language of the sources")
     names = ", ".join(Path(s).name for s in t["sources"])
     task = (f"Task: Work in {d}. The source material is in {d}/src ({names}). {t['ask']} "
-            f"Put everything you make under {d}/out. Write in {lang}.\n\n"
+            f"Put everything you make under {d}/out. Write in {lang}. "
+            f"The reader will see it on: {', '.join(views(t))}.\n\n"
             "Use only the facts in the sources; do not ask questions, assume and state "
             "your assumptions. Do not go online. Reply in under 120 words: the files and "
             "what each is for.")
@@ -146,41 +172,58 @@ Final reply, under 900 words: a table per task (scores and winner), the errors l
 def step_author(work, cfg):
     W = Path(work)
     jobs = []
+    side_paths = {"skill": cfg["skills"], "base": base_skills(W, cfg)}
     for t in cfg["tasks"]:
+        for s in t["sources"]:
+            if not Path(s).expanduser().exists():
+                sys.exit(f"task {t['id']}: source not found: {s}")
         for side in SIDES:
             d = W / "authors" / f"{t['id']}-{side}"
+            mark = fingerprint(t, author_prompt(cfg, t, side, d), side_paths[side])
             if (d / "DONE").exists():
-                continue
+                if (d / "MADE_FROM").exists() and (d / "MADE_FROM").read_text() == mark:
+                    print(f"author {d.name}: already done, kept")
+                    continue
+                old = W / "authors-old" / f"{d.name}-{time.strftime('%Y%m%d-%H%M%S')}"
+                old.parent.mkdir(exist_ok=True)
+                d.rename(old)
+                print(f"author {d.name}: the task or the skills changed, running again (earlier run in {old})")
             shutil.rmtree(d, ignore_errors=True)
             (d / "out").mkdir(parents=True)
             (d / "src").mkdir()
             for s in t["sources"]:
                 p = Path(s).expanduser()
-                if not p.exists():
-                    sys.exit(f"task {t['id']}: source not found: {p}")
                 if p.is_dir():
                     shutil.copytree(p, d / "src" / p.name)
                 else:
                     shutil.copy2(p, d / "src" / p.name)
-            jobs.append((t, side, d))
+            jobs.append((t, side, d, mark))
 
     def run(job):
-        t, side, d = job
+        t, side, d, mark = job
         prompt = author_prompt(cfg, t, side, d)
         cmd = ["claude", "-p", prompt, "--permission-mode", "acceptEdits",
                "--allowedTools", "Read", "Write", "Edit", "Glob", "Grep", "Bash",
                "--disallowedTools", "Skill", "WebFetch", "WebSearch", "--add-dir", str(d)]
-        paths = cfg["skills"] if side == "skill" else base_skills(W, cfg)
+        paths = side_paths[side]
         if paths:
             for k in ("folio", "brief", "figure"):
-                p = Path(paths[k])
+                p = Path(paths[k]).expanduser()
                 cmd += ["--add-dir", str(p.parent if p.is_file() else p)]
         t0 = time.time()
-        r = sh(cmd, cwd=d, timeout=cfg.get("author_timeout_min", 40) * 60)
+        limit = cfg.get("author_timeout_min", 60)
+        try:
+            r = sh(cmd, cwd=d, timeout=limit * 60)
+        except subprocess.TimeoutExpired:
+            (d / "author-reply.txt").write_text(f"stopped after {limit} minutes (author_timeout_min in tasks.json)\n")
+            print(f"author {d.name}: stopped after {limit} minutes; raise author_timeout_min", flush=True)
+            return
         (d / "author-reply.txt").write_text(r.stdout + ("\n[stderr]\n" + r.stderr if r.stderr else ""))
-        if r.returncode == 0:
+        made = any(p.is_file() for p in (d / "out").rglob("*"))
+        if r.returncode == 0 and made:
+            (d / "MADE_FROM").write_text(mark)
             (d / "DONE").write_text(f"{time.time() - t0:.0f}s\n")
-        print(f"author {d.name}: exit {r.returncode}, {time.time() - t0:.0f}s", flush=True)
+        print(f"author {d.name}: exit {r.returncode}, {time.time() - t0:.0f}s{'' if made else ', made no files'}", flush=True)
 
     with ThreadPoolExecutor(cfg.get("parallel", 2)) as ex:
         list(ex.map(run, jobs))
@@ -191,6 +234,7 @@ def step_blind(work, cfg):
     B = W / "blind"
     shutil.rmtree(B, ignore_errors=True)
     B.mkdir()
+    shutil.rmtree(W / "grades", ignore_errors=True)  # they judged the previous A and B
     key = {}
     rnd = random.Random()
     for t in cfg["tasks"]:
@@ -203,10 +247,24 @@ def step_blind(work, cfg):
             src = W / "authors" / f"{tid}-{side}" / "out"
             shutil.copytree(src, B / f"{tid}{lab}" / "out", ignore=shutil.ignore_patterns("_work"))
     # Names that would reveal the side.
+    renamed = {}
     for p in sorted(B.rglob("*"), key=lambda p: -len(p.parts)):
         n = re.sub(r"(?i)folio|skill", "set", p.name)
         if n != p.name:
+            if p.with_name(n).exists():
+                sys.exit(f"cannot hide the name of {p}: {n} exists beside it; rename one in authors/ and run blind again")
+            renamed[p.name + ("/" if p.is_dir() else "")] = n + ("/" if p.is_dir() else "")
             p.rename(p.with_name(n))
+    # Links to the renamed files follow them, so a page does not lose its figures.
+    names = {**{quote(a): quote(b) for a, b in renamed.items()}, **renamed}
+    if names:
+        pat = re.compile("|".join(re.escape(a) for a in sorted(names, key=len, reverse=True)))
+        for p in B.rglob("*"):
+            if p.is_file() and p.suffix in (".md", ".html", ".css", ".js", ".svg", ".txt"):
+                old = p.read_text(errors="surrogateescape")
+                new = pat.sub(lambda m: names[m.group(0)], old)
+                if new != old:
+                    p.write_text(new, errors="surrogateescape")
     for p in list(B.rglob("._*")) + list(B.rglob(".DS_Store")):
         p.unlink()
     (W / "KEY.json").write_text(json.dumps(key, indent=1))
@@ -331,13 +389,15 @@ def step_grade(work, cfg):
     W = Path(work)
     B = W / "blind"
     G = W / "grades"
-    G.mkdir(exist_ok=True)
+    shutil.rmtree(G, ignore_errors=True)  # never count a report left from an earlier run
+    G.mkdir()
     ids = [t["id"] for t in cfg["tasks"]]
     orders = {"fwd": ids, "rev": ids[::-1]}
     jobs = []
     for name, order in orders.items():
+        first, second = "AB" if name == "fwd" else "BA"
         prompt = (f"Read {B}/BRIEF.md and do exactly what it says. Work through the tasks in order "
-                  f"{', '.join(order)}. Look at the PNG screenshots, if any, as images.")
+                  f"{', '.join(order)}; in each task, open and read {first} before {second}. Look at the PNG screenshots, if any, as images.")
         if cfg["graders"].get("claude", True):
             jobs.append((f"claude-{name}", ["claude", "-p", prompt, "--allowedTools", "Read", "Glob", "Grep",
                                             "--disallowedTools", "Skill", "Write", "Edit", "Bash", "WebFetch",
@@ -351,7 +411,11 @@ def step_grade(work, cfg):
 
     def run(job):
         name, cmd = job
-        r = sh(cmd, cwd=B, timeout=3600, stdin=subprocess.DEVNULL)
+        try:
+            r = sh(cmd, cwd=B, timeout=3600, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            print(f"grader {name}: stopped after 60 minutes, not counted", flush=True)
+            return
         out = G / f"{name}.txt"
         if name.startswith("claude") or not out.exists():
             out.write_text(r.stdout)
@@ -366,8 +430,8 @@ def step_report(work, cfg):
     key = json.loads((W / "KEY.json").read_text())
     tally, rows = {}, []
     for g in sorted((W / "grades").glob("*.txt")):
-        for tid, v in RESULT_RE.findall(g.read_text()):
-            tid = tid.strip("`*")
+        # The last line per task counts: a report may quote the format before giving its result.
+        for tid, v in {i.strip("`*").lower(): v for i, v in RESULT_RE.findall(g.read_text())}.items():
             if tid not in key:
                 continue
             v = v.upper() if v.lower() != "tie" else "tie"

@@ -7,7 +7,7 @@ description: Turn source material and a purpose into a finished set of pieces fo
 
 Goal: the person hands over material and a purpose, and gets back everything the venue needs, each piece finished, all of them saying the same thing.
 
-Folio decides what to make and in what order. The words follow the Brief skills (`style`, `structure`, `page`, `deck`, `doc-review` and the leadership genres) and the diagrams follow the `figure` skill. **Read each of those skills before using it, and follow it.** Installed with their scripts they sit beside this skill (`~/.claude/skills/style/SKILL.md`, `~/.claude/skills/figure/SKILL.md`, or under `~/.agents/skills`); as Claude Code plugins they are `brief:style`, `figure:figure` and so on. If one is not installed, say so in one line and follow the rules here and in `references/forms.md`.
+Folio decides what to make and in what order. The words follow the Brief skills (`style`, `structure`, `page`, `deck`, `doc-review` and the leadership genres) and the diagrams follow the `figure` skill. **Read each of those skills before using it, and follow it.** Installed with their scripts they sit beside this skill (`~/.claude/skills/style/SKILL.md`, `~/.claude/skills/figure/SKILL.md`, or under `~/.agents/skills`); as Claude Code plugins they are `brief:style`, `figure:figure` and so on. If one is not installed, say so in one line and follow the rules here and in `references/forms.md`. Where they differ from this file on what to make, which screens to check or how to show a gap, this file wins.
 
 ## 1. Pin down four things (Must)
 
@@ -66,12 +66,12 @@ Draw each figure with `figure` (diagrams) or as a chart (numbers), with its clai
 3. **Each piece fits its venue's limits:** a slide has one message, a summary fits a chat window, a script reads aloud in the time given (about 130 spoken words a minute), a README's code runs as written.
 4. **No date, author, version or status line the source does not give.** **Gaps stay visible to the person, not to an audience.** In a pre-read for leadership or a team, mark them "To confirm". On anything shown to an audience (slides, screens, a public piece), never print a placeholder: say what is known, put the gap in the speaker notes and in your reply.
 5. **Commands and code only from the source.** Every package name, install command, import, function, flag and URL a reader might copy appears in the source; where one is missing, say the step in words and list the gap in your reply. A command the source does not give is an invented fact.
-6. **Measure, do not guess:** count a script's spoken words before stating its length, and run the figure skill's `render.py` on every page and figure at the size it will be seen: a laptop or meeting screen, and print where it will be printed. Check the 390 px phone only for pieces readers open on a phone (a link in chat, a one-pager, a public page); `render.py` reports the phone for every page, so for other pieces skip its phone findings and PNGs. No sideways scrolling, no chart labels that overlap. Render once when the pieces are done, and at most twice more after fixes.
+6. **Measure, do not guess.** Count a script's spoken words before stating its length. Run the figure skill's `render.py` on every page and figure for its real screen; act on phone findings only for pieces opened on a phone (a link in chat, a one-pager, a public page). It measures SVG text only and photographs only a deck's first slide, so look at the PNGs too, and for decks and print, make a PDF with headless Chrome and check every page. Nothing overlaps or scrolls sideways. Render once at the end, at most twice more after fixes, then list what is still wrong in the reply.
 
 ## 6. Check before handing over (Must)
 
 1. Run `doc-review` on the main piece as its reader would, and fix every Critical and Major finding.
-2. Run `figure`'s own checks on every figure (render, measure, look), on the screens from section 5, rule 6.
+2. Run `figure`'s own checks on every figure (render, measure, look) for the screens in section 5, rule 6.
 3. Compare every piece with the main piece and with the source: numbers, dates, names, claims. Titles, slide titles and figure captions too: none claims more than the text under it, and each caption holds for every point in its chart. Every number built on an assumption names it in the same sentence, and every action not yet taken reads as pending.
 4. Read the set as the reader, in the order they will meet it: does the first thing they see carry the point and what to do?
 
